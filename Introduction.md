@@ -8,9 +8,4 @@ The game engine tutorial is an open source code template built for educational p
 
 These are the core projects which conforms the game engine, and they have been integrated in such a way that each project complements what the others are lacking. Of course, there are many other 3rd Party libraries which the engine either integrate inside or use as external library.
 
-***
-
 The documentation is targeted to readers with a technical background in computer science. There are many fields in computer science that we assume they have been learnt such as operating system, software engineering, maths applied to 3D graphics, physics and artificial intelligence. Throughout the documentation, we will briefly review many definitions from the mentioned fields, as a remainder, without going into detail on every topic. It is also assumed that the reader has a good understanding and experience in C/C++ programming.
-
-***
-> 
