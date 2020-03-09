@@ -1,4 +1,4 @@
-## Game Engine Tutorial
+# Game Engine Tutorial
 
 The game engine tutorial is an open source code template built for educational purposes in which a community takes part in the process of lecturing as well as learning. The goal is to overcome the difficulties that embraces the game development area by applying our efforts on creating a common documentation that we will gradually update and maintaining a well-defined and structured engine so we can all work with and use for our personal projects. With this concern in mind, the engine was made as the result of merging three open source code projects:
 
