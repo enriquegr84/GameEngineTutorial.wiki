@@ -103,10 +103,114 @@ bool System::OnPostEvent(const Event& event)
 
 The core system also provides the following services: Input Devices, File System, Resource Cache, Event Manager, Process Manager and Threading, which can be accessed through a single header file Core/Core.h. They have been designed without using abstraction, that is, in the same code were added any platform specific code and separated by using preprocessor symbols. For the time being, it has been tested and proved on Windows platform, but the design is not ideal as it will get more complicated as we add more functionality from different platforms.
 
-_Input Devices_. All human interface devices provide input to the game software inside the application layer. Once the application layer handles the raw input, it is handed off to the game view layer, usually for a human player, to interpret the raw input and translate it into a game command. 
+**_Input Devices_**. All human interface devices provide input to the game software inside the application layer. Once the application layer handles the raw input, it is handed off to the game view layer, usually for a human player, to interpret the raw input and translate it into a game command. 
 The implementation of input devices is platform-dependent and it has been created interfaces to support the most familiar hardware device for a PC, that is, the keyboard and mouse. 
 Most forms of input can be broken down into two categories: digital and analog. A digital form of input has a binary state: a button typically is digital, either it is pressed, or it isn’t without any in-between state. An analog form of input has a range of values returned by the device. One common analog device is a joystick, which will have a range of values in two dimensions.
-Regardless of the platform or the type of device in use, we will describe core techniques which are commonly applied for controlling the state of the input device. The polling technique is implemented in the engine and consists on reading the hardware devices once per iteration. This means explicitly querying the state of the device, either by reading hardware registers directly or via a higher software interface. A more common technique in advanced game engines is the callback or messages. In this method a human interface device only sends data to the game engine when the state of the controller changes in some way. It registers input callbacks based on the devices of interest, and when they change its state, the callback gets the control.
+Regardless of the platform or the type of device in use, we will describe core techniques which are commonly applied for controlling the state of the input device. The polling technique is implemented in the engine and consists on reading the hardware devices once per iteration. This means explicitly querying the state of the device, either by reading hardware registers directly or via a higher software interface. A more common technique in advanced game engines is the callback or messages. In this method a human interface device only sends data to the game engine when the state of the controller changes in some way. It registers input callbacks based on the devices of interest, and when they change its state, the callback gets the control.  
 
 The BaseKeyboardHandler and BaseMouseHandler are public APIs that implement reactions to events which are sent by their hardware user interface device. These interfaces must be implemented in control classes to convert input from devices to commands that can change the game state. Control objects can attach APIs from any installed device and are guaranteed to receive device input in a standard and predictable way. The source of that control can be, for example, a player or a camera, and it only requires to implement the same interface to fit the unique needs of the control.
+
+```cpp
+class BaseKeyboardHandler
+{
+public:
+   virtual bool OnKeyDown(const KeyCode c) = 0;
+   virtual bool OnKeyUp(const KeyCode c) = 0;
+};
+
+class BaseMouseHandler
+{
+public:
+   virtual bool OnWheelRollUp() = 0;
+   virtual bool OnWheelRollDown() = 0;
+
+   virtual bool OnMouseMove(const Vector2<int> &pos, const int radius) = 0;
+   virtual bool OnMouseButtonDown(const Vector2<int> &pos, const int radius, 
+const eastl::string &buttonName) = 0;
+   virtual bool OnMouseButtonUp(const Vector2<int> &pos, const int radius, 
+const eastl::string &buttonName) = 0;
+};
+`````
+
+As we can see, most handler functions represent an action taken when something happens to an input device, such as when a button is pressed. In this system, it is possible to query the current state of a digital input device, for example, it is possible to grab an array of booleans that describe the state of every key on the keyboard (or any other digital input device). 
+
+**_File Systems_** controls how data is stored and retrieved. The file system manages access to both the content of files and the metadata about those files. The game engine’s file system addresses the following areas of functionality; managing file names, paths and metadata information associated with each file, opening, closing, reading individual files and scanning the contents of a directory. All of this is available in the file system header Core/IO/FileSystem.h.
+
+```cpp
+mFileSystem = eastl::shared_ptr<FileSystem>(new FileSystem());
+// Always check the application directory.
+mFileSystem->InsertDirectory(Application::ApplicationPath);
+mFileSystem->InsertDirectory(ApplicationPath + "/../../Assets/");
+```
+
+A mount point is a directory on which the file system is mounted to organize files. When creating the mount point, a directory tree is built recursively with all the containing files and directories. Mount points enable operations over the tree directory and is frequently used to check for existing files or directories. These operations are handled by the FileList interface which generates a list of all containing files, and by the ReadFile interface which is used to open and read specific resources in the directory. 
+
+```cpp
+class ResourceMountPointFile : public BaseResourceFile
+{
+   public:
+      ResourceMountPointFile(const eastl::wstring resFileName);
+      virtual bool Open();
+      virtual int GetRawResource(const BaseResource &r, void** buffer);
+      virtual int GetNumResources() const;
+      virtual eastl::wstring GetResourceName(unsigned int num) const;
+      virtual bool IsUsingDevelopmentDirectories(void) const {return false;}
+      virtual bool ExistFile(const eastl::wstring& filename) const;
+      virtual bool ExistDirectory(const eastl::wstring& dirname) const;
+}
+```
+
+**_Resource Cache_** is a data storing technique that provides the ability to access data or files at higher speed. It is designed as a centralized subsystem which manages all types of resources used by the game, the available memory space and the process of loading resources. The resource manager handles the directory resources using a mount point and provides the following basic functionality; The ability to deal with multiple types of resources, create and delete resources and, inspect and modify existing resources. The ability of instancing a resource at runtime and to maintain its reference using smart pointers.
+
+Each resource has its own lifetime requirements, some must be loaded when the game first starts up and must stay resident in memory for the entire duration of the game, that is a global resource. Other resources have a lifetime that matches for a particular game level. There are several strategies used to manage the resource lifetime, to predict which assets will be used and to load them before they are needed. The engine implements a simple LRU strategy which discard the least recently used resources.
+
+```cpp
+class BaseResource
+{
+public:
+   eastl::wstring mName;
+   BaseResource(const eastl::wstring &name);
+};
+```
+
+The engine needs a way to reference each resource in a uniquely manner. This resource reference enables the cache to maintain a registry of loaded resources as a dictionary, a collection of key-value pairs to match a particular resource id with its data. When a resource is requested by calling the GetHandle() function, the resource manager looks up the resource by its GUID (globally unique identifier) within the resource registry. If the resource is already loaded in the cache, it returns a smart pointer to it. Otherwise we have a cache miss, in which case the resource cache will read the resource from the file, load it into memory using an appropriated resource loader, allocate the required memory of the resource if necessary, and finally register the smart pointer in a dictionary to keep track of the new loaded resource. Whenever a resource is loaded into memory, an entry is added to the resource registry dictionary, using a generated GUID as the key. Whenever a resource is unloaded, its registry entry is removed.
+
+As we have mentioned, resource loaders are created to handle separately different type of resources that matches certain formats or name extensions. The BaseResourceLoader provides an interface that abstracts how a specific type of resource should be loaded into memory. Depending on the requested resource format, it is the resource manager responsibility to find the proper resource handler, allocate it in memory in case that the resource is a raw buffer, and finally load it using the resource handler. Besides, it must ensure that only one copy of each unique resource exists in memory at any given time. At last, it unloads resources that are no longer needed based on the LRU strategy to make room for new ones.
+
+```cpp
+eastl::shared_ptr<ResHandle>& resHandle = 
+ResCache::Get()->GetHandle(&BaseResource(ToWideString(texture.c_str())));
+if (resHandle)
+{
+   const eastl::shared_ptr<ImageResourceExtraData>& extra =
+   eastl::static_pointer_cast<ImageResourceExtraData>(resHandle->GetExtra());
+   textures.push_back(extra->GetImage());
+}
+```
+
+```cpp
+eastl::shared_ptr<ResHandle> ResCache::GetHandle(BaseResource * r)
+{
+   eastl::shared_ptr<ResHandle> handle = Find(r);
+   if (handle==NULL)
+      handle = Load(r);
+   else
+      Update(handle);
+   return handle;
+}
+```
+
+The engine work with different type of resources:
+* 3D Object Meshes/Object Animation Data: In order to store game geometry, the engine uses Assimp (Open Asset Import Library) to import well-known 3D model formats in a uniform manner. It is an open source library suitable as a general-purpose 3D model converter. There is a list of available file formats which the library supports in the MeshFileLoader class (Grahic/Scene/Element/Mesh/MeshFileLoader.h). Currently the mesh loader converts animated meshes for 3ds skeletal animation models, Quake md3 models, and static meshes for Quake bsp maps. 
+    3D object and environment geometry are stored in memory as a set of 3D space points with accompanying data that describes how these points are organized into polygons and how the polygons should be rendered. Additionally, it is stored changes in position and orientation over time of animation data.
+* Map/Level Data: This data takes up very little space and are usually stored in a format that is easy to work with, such as XML. The engine integrates a public domain XML parser called TinyXML.
+* Texture Data: Texture storage is one of the big budget areas for games and is usually handled by third-party libraries. In our engine is handled by stb, which is a single file public library for C/C++. It supports many image formats which can be seen in ImageResourceLoader class (Grahic/Image/ ImageResourceLoader.h).
+    Textures are stored as bitmap files using different formats to allocate a certain number of bits for red, green, blue, and alpha channels. The resource loader uses a 32-bit (8888 RGBA) which is the least compact way to store bitmaps, but retains the most information.
+* Sound, Music, and Audio Effects: They usually takes most space on games, especially when the games have a strong story component. Sound formats in digital audio are commonly stored in either mono or stereo, sampled at different frequencies that the human ear can hear such as 44KHz, 22KHz, and 11KHz, and accurate to either 8 or 16 bits per sample. The audio system support WAV and OGG file formats using respectively resource handlers.
+
+
+**_Event Manager_**. The Game Engine is an event-driven architecture that establishes communications between decoupled subsystems. Each subsystem is responsible for subscribing to the game events and also provide delegate functions to handle them. The game event system is the glue that holds the architecture together and manages all communications going on between the game logic and game views. If the game logic makes a change, an event is sent, and all the game views subscribed to the event will receive it. If a game view wants to send a command to the game logic, it does so through the event system.
+A game event is an action or occurrence generated by some authoritative system. They do encapsulate information such as the GUID (a global identification for tracking purposes), type, data which is explicitly defined depending on the event, and the time of creation. Whenever some authoritative system in the game makes a significant change, it fires off an event. Then, the game must notify to all the registered subsystems that the event has occurred by calling their delegate functions. A delegate function is basically a pointer which is called to handle the event on its own way, and is added to the event manager as a listener.
+
+
 
