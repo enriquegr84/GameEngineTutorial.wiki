@@ -8,3 +8,4 @@
 
 * [Game Engine Architecture](https://github.com/enriquegr84/GameEngineTutorial/wiki/Game-Engine-Architecture)
 * [Application Layer](https://github.com/enriquegr84/GameEngineTutorial/wiki/Application-Layer)
+* [Game Logic Layer](https://github.com/enriquegr84/GameEngineTutorial/wiki/Game-Logic-Layer)
