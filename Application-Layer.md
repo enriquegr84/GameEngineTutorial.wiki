@@ -87,5 +87,26 @@ The Core system is a collection of routines that are used at the lowest level of
 
 The engine’s core system handles the target platform, referring to the hardware on which a given operating system (OS) runs. It supports cross-platform development by abstracting their low-level functionalities and restrictions in specific implementations. The System class provides encapsulation for platform-agnostic development (see Application/System/System.h) but currently is only implemented for Windows32 platform. The system handles OS operations for windowed interfaces and for processing different system events such as, device input (mouse and keyboard), graphic user interface (GUI) or user events. Thus, we have implemented an interface which allows the system event to communicate with the game application. It is the event listener class which allows only one derived class such as the game application to be subscribed in order to receive any system event (its definition can be seen in Application/System/EventSystem.h).
 
+```cpp
+void System::SetEventListener(EventListener* listener)
+{
+	mEventListener = listener;
+}
+bool System::OnPostEvent(const Event& event)
+{
+	bool absorbed = false;
+	if (mEventListener)
+		absorbed = mEventListener->OnEvent(event);
+	return absorbed;
+}
+```
 
+The core system also provides the following services: Input Devices, File System, Resource Cache, Event Manager, Process Manager and Threading, which can be accessed through a single header file Core/Core.h. They have been designed without using abstraction, that is, in the same code were added any platform specific code and separated by using preprocessor symbols. For the time being, it has been tested and proved on Windows platform, but the design is not ideal as it will get more complicated as we add more functionality from different platforms.
+
+_Input Devices_. All human interface devices provide input to the game software inside the application layer. Once the application layer handles the raw input, it is handed off to the game view layer, usually for a human player, to interpret the raw input and translate it into a game command. 
+The implementation of input devices is platform-dependent and it has been created interfaces to support the most familiar hardware device for a PC, that is, the keyboard and mouse. 
+Most forms of input can be broken down into two categories: digital and analog. A digital form of input has a binary state: a button typically is digital, either it is pressed, or it isn’t without any in-between state. An analog form of input has a range of values returned by the device. One common analog device is a joystick, which will have a range of values in two dimensions.
+Regardless of the platform or the type of device in use, we will describe core techniques which are commonly applied for controlling the state of the input device. The polling technique is implemented in the engine and consists on reading the hardware devices once per iteration. This means explicitly querying the state of the device, either by reading hardware registers directly or via a higher software interface. A more common technique in advanced game engines is the callback or messages. In this method a human interface device only sends data to the game engine when the state of the controller changes in some way. It registers input callbacks based on the devices of interest, and when they change its state, the callback gets the control.
+
+The BaseKeyboardHandler and BaseMouseHandler are public APIs that implement reactions to events which are sent by their hardware user interface device. These interfaces must be implemented in control classes to convert input from devices to commands that can change the game state. Control objects can attach APIs from any installed device and are guaranteed to receive device input in a standard and predictable way. The source of that control can be, for example, a player or a camera, and it only requires to implement the same interface to fit the unique needs of the control.
 
