@@ -13,5 +13,5 @@
 
 **Graphics**
 
-* [3D Graphics](https://github.com/enriquegr84/GameEngineTutorial/wiki/Graphics)
+* [3D Graphics](https://github.com/enriquegr84/GameEngineTutorial/wiki/3D-Graphics)
 
