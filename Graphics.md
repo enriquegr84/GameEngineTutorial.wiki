@@ -175,3 +175,60 @@ In computational geometry, a bounding volume for a set of objects is a closed vo
 
 The scene graph management system uses bounding volumes for the purpose of effectively culling objects by calculating an intersection between bounding volume of the object and the camera view frustrum. The region of space that the camera can “see” is known as the view frustrum and is defined by six planes as the picture shows. 
 
+![view frustum](https://user-images.githubusercontent.com/4594154/76303608-e80f2580-62b9-11ea-958f-d2339074235a.png)
+
+If the bounding volume is outside the view frustum, then the object is not sent to the renderer for drawing (it is culled). In the engine, we use a sphere bounding volume and compare the distance from the sphere center to the view frustum. If the distance is larger than the radius of the sphere then the object is outside the view frustum. Specifically, the sphere is tested against each of the six frustum planes. The frustum plane normals are designed to point into the view frustum; that is, the frustum is on the “positive side” of all the planes. If the sphere is outside any of these planes, on the “negative side” of a plane, then the sphere is outside the entire frustum and the object is not visible. The geometry query is referred to the WhichSidePlane function, and the same idea works for convex bounding volumes other than spheres.
+
+```cpp
+bool Culler::IsVisible(BoundingSphere const& sphere)
+{
+    if (sphere.GetRadius() == 0.0f) return false;
+
+    int index = mPlaneQuantity - 1;
+    unsigned int mask = (1u << index);
+    for (int i = 0; i < mPlaneQuantity; ++i, --index, mask >>= 1)
+    {
+        if (mPlaneState & mask)
+        {
+            int side = sphere.WhichSide(mPlane[index]);
+
+            if (side < 0) return false;
+            if (side > 0) mPlaneState &= ~mask;
+        }
+    }
+    return true;
+}
+```
+
+However, the query is not exact since there are situations that the culling system determines to render an object when the sphere is not outside any of the frustum planes but is outside the view frustum. As example, consider the sphere in the upper right of the image below which the culling system has determined to send the associated object to the renderer for drawing. Even though culling is inexact, it may be used to improve efficiency in visibility determination in a scene graph because is less expensive than the intersection test for all the triangles of the object.
+
+![culling](https://user-images.githubusercontent.com/4594154/76318977-6c6fa180-62d6-11ea-8a8e-6e20cda81e67.png)
+
+At the lowest level, a bounding sphere needs to know its location and its size. The two data members that represent such information are a center point and a radius. 
+
+```cpp
+class GRAPHIC_ITEM BoundingSphere
+{
+public:
+    ~BoundingSphere();
+    BoundingSphere();
+    BoundingSphere(BoundingSphere const& sphere);
+
+
+    inline void SetCenter(Vector4<float> const& center);
+    inline void SetRadius(float radius);
+    inline Vector4<float> GetCenter() const;
+    inline float GetRadius() const;
+
+    int WhichSide(CullingPlane const& plane) const;
+    void GrowToContain(BoundingSphere const& sphere);
+    void ComputeFromData(int numVertices, int vertexSize, char const* data);
+
+private:
+    // (center, radius) = (c0, c1, c2, r)
+    Vector4<float> mTuple;
+};
+```
+
+The bounding volume depends, of course, on the vertex data that defines the object. The ComputeFromData method provides the construction of the bounding volume from the vertices and it calculates the center and radius of the sphere necessary to update the model bound of the object. As we have seen, the model bound is used to calculate the world bound of the node by using two member function of this class. The TransformBy member function transforms a bounding volume in model space to world space. It applies the model-to-world transformation to the bounding sphere and as result, it returns the bounding sphere in world space coordinates. The GrowToContain member computes the bounding volume of a node. This function is propagated up to their parents through the scene graph to compute their containing bounding volumes. The bounding sphere class also provides WhichSide method to support the already explained which-side-of-plane query for culling nonvisible objects. In this function the CullingPlane class stores unit-length normal vectors, so the sphere bounding class may take advantage of that fact to implement the query. If the bounding volume is fully on the positive side of the plane (the side to which the normal points), the function returns +1. If it is fully on the negative side, the function returns −1. If it straddles the plane, the function returns 0. 
+
