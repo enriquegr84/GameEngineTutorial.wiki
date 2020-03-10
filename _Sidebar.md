@@ -15,4 +15,5 @@
 
 * [3D Graphics](https://github.com/enriquegr84/GameEngineTutorial/wiki/3D-Graphics)
 * [Geometry](https://github.com/enriquegr84/GameEngineTutorial/wiki/Geometry)
+* [Animation](https://github.com/enriquegr84/GameEngineTutorial/wiki/Animation)
 
