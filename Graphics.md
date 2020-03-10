@@ -202,7 +202,7 @@ bool Culler::IsVisible(BoundingSphere const& sphere)
 
 However, the query is not exact since there are situations that the culling system determines to render an object when the sphere is not outside any of the frustum planes but is outside the view frustum. As example, consider the sphere in the upper left of the image below which the culling system has determined to send the associated object to the renderer for drawing. Even though culling is inexact, it may be used to improve efficiency in visibility determination in a scene graph because is less expensive than the intersection test for all the triangles of the object.
 
-![culling](https://user-images.githubusercontent.com/4594154/76319904-c91f8c00-62d7-11ea-9e49-0683bcedf5df.png)
+![culling](https://user-images.githubusercontent.com/4594154/76320323-6d093780-62d8-11ea-8fbe-c3e3457d0113.png)
 
 At the lowest level, a bounding sphere needs to know its location and its size. The two data members that represent such information are a center point and a radius. 
 
