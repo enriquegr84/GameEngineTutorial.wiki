@@ -62,3 +62,116 @@ The root scene node is a member variable of the scene manager. When we want any 
 * Light node. A light scene node is a dynamic light in the scene which makes the objects to be lit. They can be placed in a scene as point light, spot light or directional light and also be visualized by attaching a billboard texture to its node. A point light has a position in space and radiates light in all directions. A spot light has a position in space, a direction, and a limited cone of influence. A directional light comes from a direction of infinite distance.
 * Particle system node. A particle in computer graphics is a small geometric object that is used to collectively represent an effect in nature. These effects can be dust in the sunlight, fire, smoke, rain drops, and so forth. A particle system is made of two to three different constructs, an emitter, a particle, and an optional affector. A particle system's position and motion in 3D space are controlled by an emitter. The emitter acts as the source of the particles, and its location in 3D space determines where they are generated and where they move to. The emitter has attached a set of particle behavior parameters which include the spawning rate (how many particles are generated per unit of time), the particles initial velocity vector (the direction they are emitted upon creation), particle lifetime (the length of time each individual particle exists before disappearing), particle color, and many more. The particle system updates each frame of animation in two different stages, the simulation and the rendering stage.
 During the simulation stage, the number of new particles that must be created is calculated based on spawning rates and the interval between updates, and each of them is spawned in a specific position in 3D space based on the emitter's position and the spawning area specified. Each of the particle's parameters (i.e. velocity, color, etc.) is initialized according to the emitter's parameters. At each update tick, all existing particles are checked to see if they have exceeded their lifetime, in which case they are removed during the simulation. Otherwise, the particles position and other characteristics are advanced based on a physical simulation, which can be as simple as translating and/or rotating their current position. After the update is complete, each particle is rendered, in the form of a textured billboard. 
+
+The engine also provides animations via node animators which can be attached to any node. There are several kinds of animators used for producing simple effects.
+
+* Fly circle. This animator lets a node fly in circle around a center point in a specified radius.
+* Fly straight. This animator lets a node fly from one position to another within a specified amount of time.
+* Follow spline. This animator lets the node follow a specified path.
+* Rotation. It rotates around the specified axis
+* Delete. The scene node will be deleted automatically after a specified time.
+* Texture. Switches through a specified array of textures and applies those to the node.
+* Follow camera. This animator is attached to the camera node and it always stays on the back of any object.
+
+```cpp
+class GRAPHIC_ITEM Node : public Spatial, public eastl::enable_shared_from_this<Node>
+{    	
+   	// Support for geometric updates.
+    	virtual void UpdateWorldData();
+    	virtual void UpdateWorldBound();
+	int mId;
+	NodeType mType;
+	eastl::string mName;
+
+	SceneNodeList mChildren;
+	SceneNodeAnimatorList mAnimators;
+};
+```
+
+A tree node may have many children but only a single parent and any operation performed on a parent automatically propagates its effect to all of its child nodes. The scene graph is updated by using traversals which consists on starting at the root node of the scene graph, apply the update operation(s) at each level of the tree and recursively move down the scene graph to the child nodes, until a leaf node is reached.
+
+```cpp
+bool Scene::OnUpdate(unsigned int timeMs, unsigned long elapsedTime)
+{
+   if (!mRoot)
+       return true;
+   return mRoot->OnUpdate(this, timeMs, elapsedTime);
+}
+
+bool Node::OnUpdate(Scene *pScene, unsigned int timeMs, unsigned long const elapsedMs)
+{
+   SceneNodeList::iterator i = mChildren.begin();
+   SceneNodeList::iterator end = mChildren.end();
+   while (i != end)
+   {
+       (*i)->OnUpdate(pScene, timeMs, elapsedMs);
+       ++i;
+   }
+   // update spatial data
+   Spatial::UpdateWorldData();
+   //update bounds
+   UpdateWorldBound();
+   return true;
+}
+```
+
+Each parent node provides its world transformation to its child nodes, so they can compute their world transforms, in a naturally recursive process. The transformations are propagated down the hierarchy (from root node to leaf nodes) and each time that the local transformation of a node is modified, the world transformation must be recalculated by traversing the node subtree. But a change in world transformations also implies a change in the world bounds. After the transformations are propagated down the hierarchy, the new world bounds must be recomputed in reverse propagation, that is, from leaf nodes up to the root node.
+
+```cpp
+void Spatial::UpdateAbsoluteTransform()
+{
+   if (mParent)
+   {
+#if defined(GE_USE_MAT_VEC)
+      mWorldTransform = mParent->mWorldTransform * mLocalTransform;
+#else
+      mWorldTransform = mLocalTransform * mParent->mWorldTransform;
+#endif
+   }
+   else mWorldTransform = mLocalTransform;
+}
+
+void Spatial::UpdateWorldData()
+{
+   // Update world transforms.
+   UpdateAbsoluteTransform();
+}
+
+void Node::UpdateWorldBound()
+{
+   mWorldBound.SetCenter(Vector4<float>::Zero());
+   mWorldBound.SetRadius(0.f);
+   for (unsigned int v = 0; v < GetVisualCount(); v++)
+   {
+      BoundingSphere worldBound;
+      BoundingSphere modelBound = GetVisual(v)->mModelBound;
+      modelBound.TransformBy(mWorldTransform, worldBound);
+      mWorldBound.GrowToContain(worldBound);
+   }
+   for (auto& child : mChildren)
+      if (child)
+         mWorldBound.GrowToContain(child->mWorldBound);
+}
+```
+
+The concepts of node grouping and representing geometric data are effectively disjoint. The interface for a Visual class addresses only the semantics related to geometric objects, their visual appearances, and physical properties. Specifically, geometric primitives require geometry, vertices positions, optional indexing, and a visual effect.to be drawn. The grouping responsibilities are delegated to the Node class and only its derived classes has a reference that address to the visual semantics. By separating the responsibilities, it is easier for the engine designer and architect to maintain and extend the separated types of objects (geometry types or node types). The Visual class has the responsibility of providing vertex attributes, visual effects, and anything else needed to properly draw an object. 
+
+```cpp
+class GRAPHIC_ITEM Visual
+{
+    bool UpdateModelBound();
+    bool UpdateModelNormals();
+    BoundingSphere mModelBound;
+protected:
+    eastl::shared_ptr<VertexBuffer> mVBuffer;
+    eastl::shared_ptr<IndexBuffer> mIBuffer;
+    eastl::shared_ptr<VisualEffect> mEffect;
+};
+```
+
+For convenience, the front end Node has a Visual class that is accessed through its abstract function GetVisua(). As we can see in the code above, the Visual data members are in public scope because there are no immediate side effects from reading or writing them. The function UpdateModelBound() and UpdateModelNormals() should be called whenever the model vertices change. The function UpdateModelBound() computes a model bounding volume from the collection of vertices. The function UpdateModelNormals() recalculates the triangle normals from the model vertices in a specific order determined by the primitive type. Additionally, it contains the model bound which is calculated from the visual geometry data and is used to compute the world bound, as shown in UpdateWorldBound() function. The world bound is the portion of space that contains a group or collection of node objects. Keep in mind that the bound is a coarse measurement of occupation, and that not all of the space contained in the bound is occupied by the object. A natural choice for the world bound is any form that contains the node world bounds and of its children.
+
+In computational geometry, a bounding volume for a set of objects is a closed volume that completely contains the union of the objects. Bounding volumes are used to improve the efficiency of geometrical operations by using simple volumes to contain more complex objects. The simplest bounding volumes that game programmers use tend to be spheres, axis-aligned bounding boxes, or slightly more complicated oriented bounding box. A more complicated bounding volume is the convex hull of the contained object. In all cases, the bounding volumes are convex and do approximate to the region of space that the object occupies. A complex bounding volume of the object has the benefit of a better fitting representation to the object, but it is more expensive to compute geometrical operations.
+
+The scene graph management system uses bounding volumes for the purpose of effectively culling objects by calculating an intersection between bounding volume of the object and the camera view frustrum. The region of space that the camera can “see” is known as the view frustrum and is defined by six planes as the picture shows. 
+
