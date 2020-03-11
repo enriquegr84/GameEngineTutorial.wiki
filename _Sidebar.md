@@ -13,4 +13,4 @@
 
 **Game Engine Showcase**
 
-* [Game Engine Architecture](https://github.com/enriquegr84/GameEngineTutorial/wiki/Game-Engine-Showcase)
+* [Game Showcase](https://github.com/enriquegr84/GameEngineTutorial/wiki/Game-Engine-Showcase)
