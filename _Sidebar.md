@@ -13,6 +13,6 @@
 
 **Game Engine Showcase**
 
-* [Game Showcase](https://github.com/enriquegr84/GameEngineTutorial/wiki/Showcase-Game)
+* [Game Structure](https://github.com/enriquegr84/GameEngineTutorial/wiki/Game-Structure)
 * [Quake Game](https://github.com/enriquegr84/GameEngineTutorial/wiki/Quake-Game)
 * [Implementation](https://github.com/enriquegr84/GameEngineTutorial/wiki/Implementation)
