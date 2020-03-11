@@ -179,3 +179,169 @@ The QuakeCameraController class implements these interfaces to record keyboard a
 * Roll is the angle of rotation about the y-axis
 * Pitch is the angle of rotation about the x-axis
 * Yaw is the angle of rotation about the z-axis
+
+![rollpitchyaw](https://user-images.githubusercontent.com/4594154/76430859-b923ad00-63a8-11ea-8544-222e13960810.png)
+
+After handling the mouse movement, we can calculate the yaw and pitch rotations as result of the mouse position. The pitch angle is truncated in between -90 to 90 degrees so the camera can look up and down within that range, and the yaw angle has no constraints so the camera can rotate around the z-axis freely. 
+
+```cpp
+   mPitch = eastl::max(-89.f, eastl::min(89.f, mPitch));
+
+   // Calculate the new rotation matrix from the camera
+   // yaw and pitch (zrotate and xrotate).
+   Matrix4x4<float> yawRotation = Rotation<4, float>(
+      AxisAngle<4, float>(Vector4<float>::Unit(YAW), 
+      mYaw * (float)GE_C_DEG_TO_RAD));
+   Matrix4x4<float> pitchRotation = Rotation<4, float>(
+      AxisAngle<4, float>(Vector4<float>::Unit(PITCH), 
+      -mPitch * (float)GE_C_DEG_TO_RAD));
+
+   mAbsoluteTransform.SetRotation(yawRotation * pitchRotation);
+```
+
+The transform matrix also contains the translation in world space that we will use to move the camera. From the previously calculated rotation matrix we extract forward, right and up axis vectors. Each vector corresponds to a rotation angle and movement key that we sum up in order to obtain the direction vector. We also need to know how far to move the camera based on the cameras speed multiplied by the elapsed time from the last update.
+
+```cpp
+   float elapsedTime = (float)deltaMs / 1000.0f;
+
+   Vector4<float> direction = atWorld + rightWorld + upWorld;
+   Normalize(direction);
+
+   mMoveSpeed = mMaxMoveSpeed;
+   direction *= mMoveSpeed * elapsedTime;
+   Vector4<float> pos = mCamera->GetAbsoluteTransform().GetTranslationW0() + direction;
+   mAbsoluteTransform.SetTranslation(pos);
+```
+
+The QuakePlayerController class implements keyboard and mouse interfaces and generates game commands for the controlled player node. The player transform matrix is calculated exactly the same way as the camera but with the difference that the md3 models swaps the x-axis for the y-axis, and also the rotation matrix for the physics rigid body differs from the player scene node so we have to calculate two different transformations. Unfortunately, the axis swapping for md3 models makes the code confusing as we have to mind about the pitch rotation using the roll axis. We also need to take this into account when calculating the weapon aiming in the QuakeLogic.
+
+```cpp
+   mPitchTarget = eastl::max(-85.f, eastl::min(85.f, mPitchTarget));
+   mPitch = 90 * ((mPitchTarget + 85.f) / 170.f) - 45.f;
+
+   // Calculate the new rotation matrix from the player
+   Matrix4x4<float> yawRotation = Rotation<4, float>(
+      AxisAngle<4, float>(Vector4<float>::Unit(YAW), 
+      mYaw * (float)GE_C_DEG_TO_RAD));
+   rotation = -yawRotation;
+   Matrix4x4<float> pitchRotation = Rotation<4, float>(
+      AxisAngle<4, float>(Vector4<float>::Unit(ROLL), 
+      mPitch * (float)GE_C_DEG_TO_RAD));
+   mAbsoluteTransform.SetRotation(yawRotation * pitchRotation);
+
+   // update node rotation matrix
+   pitchRotation = Rotation<4, float>(
+      AxisAngle<4, float>(Vector4<float>::Unit(ROLL), 
+      mPitchTarget * (float)GE_C_DEG_TO_RAD));
+   pTransformComponent->SetRotation(yawRotation * pitchRotation);
+```
+
+For the player movement we don’t need to calculate the up-vector since it only moves on ground except when is falling or jumping in which case it is added the unit vector for the z-axis. Regardless if the player is falling, jumping or moving the direction vector is calculated based on the same principle of direction * speed * elapsed time. The player rotation and movement are updated separately by sending the actor rotation and move events. 
+If the player enters in a teleporter, the controller triggers the TeleportActor event in response to the collision which will send the player instantly to another area of the map. If the player stepped into a jumppad, it will behave as a normal jump to the jumppad target destination with a push force proportional to the distance between the player and the jumppad target. At last, the controller updates the player weapon actions and will send an event after detecting a keyboard or mouse event associated with the weapon action.
+
+The other view implemented is the QuakeAIView for an NPC which manages basic behavior such as moving, attacking and any other kind of action designed in the game. In this game showcase, we will only show an agent which is capable of traverse randomly through the map since we have another project specialized in AI combats (it can be seen in the following repository https://github.com/enriquegr84/GameEngineAI). The OnUpdate() method is the same that the QuakePlayerController regarding to the player actions, but unlike the human view, it will not process the keyboard and mouse state since the AI is controlled by the computer. Instead, the AI will calculate and update the player transform matrix based on the implemented NPC movement behavior. 
+
+There are three methods which determine the direction in which the NPC will move; smooth movement, stationary and cliff control. Since the bot doesn’t have any information about the environment, these methods make use of the physics system to know about any potential obstacle or collision in the direction the player is facing, whether ray casting for cliff control or shape casting for body movement.
+
+**Stationary**. If our position hasn’t changed after some time, we will make the AI player to turn sharply other random direction.
+
+![movement1](https://user-images.githubusercontent.com/4594154/76434841-1f5efe80-63ae-11ea-81d2-a16534760ac2.png)
+
+We only need the player position and rotation in order to know if there is any obstacle close to the direction we are moving. If the physics system detects a collision close enough to our player position and we have been under a specific collision distance for 100 milliseconds then we decide that the AI player is stuck and therefore, we will make the AI player turn sharply any random direction.
+
+```cpp
+   ActorId actorId = GameLogic::Get()->GetGamePhysics()->ConvexSweep(
+	mPlayerId, start, end, collision, collisionNormal);
+   if (Length(collision - position) < 50.f)
+   {
+      mStationaryTime += deltaMs;
+      if (mStationaryTime > 100)
+      {
+         //Choose randomly which way too look for obstacles
+         int sign = Randomizer::Rand() % 2 ? 1 : -1;
+         mYaw += 130.f * sign;
+      }
+   }
+   else mStationaryTime = 0;
+```
+
+**Smooth**. In order to achieve realistic movements, we translate the character smoothly while traversing the map or turning to avoid obstacles.
+
+![movement2](https://user-images.githubusercontent.com/4594154/76434886-3271ce80-63ae-11ea-8659-099df3080fc1.png)
+
+When we are facing a close obstacle, we need to look both sides and determine in which one we are moving forward. First, we choose randomly one way to look for an obstacle, either right or left. Next, we will turn smoothly up to 90 degrees, and for each angle we will check for collisions until we meet an angle which is far enough from the minimum collision distance. If we have met any angle that surpass the minimum collision threshold, then that will be the new direction to move forward. Otherwise, we will look for an obstacle in the other direction.
+
+```cpp
+   int sign = Randomizer::Rand() % 2 ? 1 : -1;
+   for (int angle = 1; angle <= 90; angle++)
+   {
+	rotation = Rotation<4, float>(
+		AxisAngle<4, float>(Vector4<float>::Unit(YAW),
+		(mYaw + angle * sign) * (float)GE_C_DEG_TO_RAD));
+
+	atWorld = Vector4<float>::Unit(PITCH); // forward vector
+	atWorld = rotation * atWorld;
+
+	start.SetRotation(rotation);
+	end.SetRotation(rotation);
+	end.SetTranslation(mAbsoluteTransform.GetTranslationW1() + 
+		atWorld * 500.f + scale[YAW] * Vector4<float>::Unit(YAW));
+
+	collision = end.GetTranslation();
+	actorId = GameLogic::Get()->GetGamePhysics()->ConvexSweep(
+		mPlayerId, start, end, collision, collisionNormal);
+	if (Length(collision - position) > 80.f)
+	{
+           mOrientation = Randomizer::Rand() % 2 ? 1 : -1;
+           mYaw += angle * sign;
+	   return;
+        }
+   }
+```
+
+As we are getting close to an obstacle, it is appreciated the smoothness in its movement as the bot turns slowly until it finds a way out. It is worth noting that although we have taken randomly any direction for avoiding an obstacle, the bot keeps turning the same direction for that obstacle. This is due to as we are turning in any direction away from the obstacle, it gets harder to the other direction finding an angle which can surpass the minimum collision threshold.
+
+![movement3](https://user-images.githubusercontent.com/4594154/76434898-37368280-63ae-11ea-9090-416decb19aa1.png)
+
+If after detecting any obstacle we couldn’t find any way out, then we let the stationary method to handle the situation. In case we haven’t detected any obstacle then we will simply move forward with a slight deviation of the current trajectory.
+
+**Cliff**. How can we be sure that we are heading to a cliff? This question is very tricky because we don’t have any information about the map and we can only rely on the physics system to find out what is beneath the player by using raycasting. In order to solve the problem, we have determined empirically the angle of the ray inclination and the collision distance below the floor. The angle of inclination has been set to a value slightly ahead of looking completely down, so we can look what is ahead but not so far away to not overlook anything. The collision distance has been set to a distance higher enough that it could be considered a steep slope and not just a stair or an inclined surface.
+
+```cpp
+   Matrix4x4<float> rotation = Rotation<4, float>(
+	AxisAngle<4, float>(Vector4<float>::Unit(YAW), mYaw * (float)GE_C_DEG_TO_RAD));
+
+   Vector4<float> atWorld = Vector4<float>::Unit(PITCH); // forward vector
+   atWorld = rotation * atWorld;
+
+   Vector3<float> position = HProject(
+	mAbsoluteTransform.GetTranslationW1() + atWorld * 10.f);
+
+   Transform start;
+   start.SetRotation(rotation);
+   start.SetTranslation(position);
+   Transform end;
+   end.SetRotation(rotation);
+   end.SetTranslation(mAbsoluteTransform.GetTranslationW1() + 
+	atWorld * 10.f - Vector4<float>::Unit(YAW) * 300.f);
+
+   Vector3<float> collision, collisionNormal;
+   collision = end.GetTranslation();
+   ActorId actorId = GameLogic::Get()->GetGamePhysics()->CastRay(
+	start.GetTranslation(), end.GetTranslation(), collision, collisionNormal);
+   //Check whether we are close to a cliff
+   if (abs(collision[2] - position[2]) > 60.f)
+```
+
+Once we have detected that we are heading to a cliff, we need the AI agent to make a realistic turn and avoid falling off. In the implementation, we have applied the same solution of the movement smoothness with the difference that for each angle we cast a ray to detect the cliff threshold, and that we have set conveniently a wider view angle range. As expected, the bot turns smoothly while avoiding to fall off the cliff. The only exception is when the bot needs to turn sharply because it is at the corner of the cliff.
+
+![movement4](https://user-images.githubusercontent.com/4594154/76434908-3998dc80-63ae-11ea-8b17-bfa987a52e12.png)
+
+Let’s show an NPC navigating randomly through the map in the following video.
+- Video without audio: https://www.youtube.com/watch?v=tkI0Uf7Deko&feature=youtu.be
+
+We have developed a simple Quake game as an example of the game engine usage which show how the architecture works altogether with the three main layers. In its simplicity, we have reviewed most of the game engine components which can still be expanded and enhanced as we add more features to the game.
+After experimenting with the game, we have come to realize that one of the most important modules which need to be improved is the physics system. Bullet is a great open source physics engine which provides a fully featured real-time physics simulation for games, visual effects, robotics and reinforcement learning. Certainly, we have been able to successfully create a world in Bullet physics with two character controllers which interact with each other and other physics objects such ghost triggers for items, collision boxes for projectiles and collision meshes for the level geometry. Through the game development experience, we can say that overall the system works well, however in comparison with the Havok physics engine in a similar context the results haven’t been satisfactory due to several issues. First of all, the lack of documentation made the process of understanding and dealing with physics issues harder, especially with the character controller. In some occasions, the character controller doesn’t land properly on ground and that makes hard to jump when sliding down on inclined surfaces. In the map, there are narrow parts of the collision geometry which normally any physics engine would let the player slide away or simply ignore it, but Bullet physics treats it as solid walkable ground. At some points in the portal element, the player gets stuck because it doesn’t detect any collision. On rare occasions, it has happened a difficult bug to reproduce in which the game crash after the player collides with concave meshes or after a collision between the two players on the air.
+
+These details lead us to the conclusion that Bullet physics is not stable enough or at least is not prepared for Quake levels. On the contrary, the experience of developing with Havok physics in a similar context were greater as a result of a more stable simulation. Plus, Havok physics performance is significantly better than Bullet physics in the geometry collision detection including raycasting and shapecasting. Unfortunately, nowadays Havok doesn’t offer any free license. Still we can ask for one since this an educational project.
+Another interesting module which needs to be complete is the network system which would allow us to create a multiplayer game over the Internet. 
