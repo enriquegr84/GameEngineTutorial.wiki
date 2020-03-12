@@ -99,7 +99,7 @@ bool Node::OnUpdate(Scene *pScene, unsigned int timeMs, unsigned long const elap
 }
 ```
 
-A tree node may have many children but only a single parent. The tree hierarchy is designed to allow that any operation performed on a parent automatically propagates its effect to all of its child nodes. The scene graph is updated by using traversals which consists on starting at the root node of the scene graph, compute the world transform at each level of the tree and recursively move down the scene graph to the child nodes, until a leaf node is reached.
+The tree hierarchy is designed to allow that any operation performed on a parent automatically propagates its effect to all of its child nodes. The scene graph is updated by using traversals which consists on starting at the root node of the scene graph, compute the world transform at each level of the tree and recursively move down the scene graph to the child nodes, until a leaf node is reached.
 Any change in the local transformation implies that the world transformation and the world bounds of the node subtree need to be recomputed. The world bounds are recalculated using traversals in reverse propagation order, from leaf nodes up to the root.
 
 ```cpp
