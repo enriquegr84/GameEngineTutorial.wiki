@@ -140,7 +140,7 @@ void Node::UpdateWorldBound()
 ```
 
 The spatial hierarchy separates the grouping process from the geometric representation in order to make the engine design flexible enough so it can be added and extended multiple type of nodes with different geometric options. The Visual class represents the geometric and the visual appearance attributes of the object. Specifically, geometric primitives require of vertexes, optional indexing, and a visual effect to properly draw the represented object.
-The grouping responsibilities are delegated to the Node class which allows access to the visual properties of its derived classes through the GetVisual() virtual function.
+The grouping responsibilities are delegated to the Node class which allows access to the visual properties through the GetVisual() virtual function.
 
 ```cpp
 class GRAPHIC_ITEM Visual
