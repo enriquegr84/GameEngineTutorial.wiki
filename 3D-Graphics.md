@@ -186,9 +186,7 @@ bool Culler::IsVisible(BoundingSphere const& sphere)
 }
 ```
 
-However, the query isn’t exact since the culling system can send an object to render when is not visible. This happens when the sphere bounds intersect the frustrum edges, as it shows the figure below. Even though culling is inexact, it may be used to improve efficiency in visibility determination in a scene graph since is less expensive than computing intersection test for all the triangles of the object.
-
-![culling](https://user-images.githubusercontent.com/4594154/76547352-efcef580-6484-11ea-8b90-5e044b07b145.png)
+However, the query isn’t exact since the culling system can send an object to render when is not visible and happens when the sphere bounds intersect any of the frustrum edges. Even though culling is inexact, it may be used to improve efficiency in visibility determination in a scene graph since is less expensive than computing intersection test for all the triangles of the object.
 
 At the lowest level, a bounding sphere needs to know its location and its size. The two data members that represent such information are a center point and a radius and are calculated from the vertex information that defines the object. Specifically, the ComputeFromData method constructs the bounding volume from the vertices and calculates the required center and radius of the sphere to update the model bound of the object. At the same time, the model bound is required to calculate the world bound of the node by using two member function of this class. The TransformBy member function transforms a bounding volume in model space to world space. It applies the model-to-world transformation to the bounding sphere and as result, it returns the bounding sphere in world space coordinates. The GrowToContain member computes the bounding volume of a node. This function is propagated up to their parents through the scene graph to compute their containing bounding volumes. The bounding sphere class also provides WhichSide method to support the already explained “which side of plane” query for culling nonvisible objects. 
 
